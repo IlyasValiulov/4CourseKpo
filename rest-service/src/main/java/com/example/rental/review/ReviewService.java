@@ -18,141 +18,109 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 public class ReviewService {
 
-    private final ReviewRepository reviewRepository;
-    private final PropertyRepository propertyRepository;
-    private final UserRepository userRepository;
-    private final BookingRepository bookingRepository;
+  private final ReviewRepository reviewRepository;
+  private final PropertyRepository propertyRepository;
+  private final UserRepository userRepository;
+  private final BookingRepository bookingRepository;
 
-    public ReviewService(
-            ReviewRepository reviewRepository,
-            PropertyRepository propertyRepository,
-            UserRepository userRepository,
-            BookingRepository bookingRepository
-    ) {
-        this.reviewRepository = reviewRepository;
-        this.propertyRepository = propertyRepository;
-        this.userRepository = userRepository;
-        this.bookingRepository = bookingRepository;
+  public ReviewService(
+      ReviewRepository reviewRepository,
+      PropertyRepository propertyRepository,
+      UserRepository userRepository,
+      BookingRepository bookingRepository) {
+    this.reviewRepository = reviewRepository;
+    this.propertyRepository = propertyRepository;
+    this.userRepository = userRepository;
+    this.bookingRepository = bookingRepository;
+  }
+
+  @Transactional(readOnly = true)
+  public Page<ReviewResponse> getPropertyReviews(Long propertyId, int page, int size) {
+    validatePagination(page, size);
+
+    if (!propertyRepository.existsByIdAndActiveTrue(propertyId)) {
+      throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Объявление не найдено");
     }
 
-    @Transactional(readOnly = true)
-    public Page<ReviewResponse> getPropertyReviews(
-            Long propertyId,
-            int page,
-            int size
-    ) {
-        validatePagination(page, size);
+    Pageable pageable = PageRequest.of(page, size);
 
-        if (!propertyRepository.existsByIdAndActiveTrue(propertyId)) {
-            throw new ResponseStatusException(
-                    HttpStatus.NOT_FOUND,
-                    "Объявление не найдено"
-            );
-        }
+    return reviewRepository
+        .findAllByPropertyIdOrderByCreatedAtDesc(propertyId, pageable)
+        .map(this::toResponse);
+  }
 
-        Pageable pageable = PageRequest.of(page, size);
+  @Transactional
+  public ReviewResponse createReview(Long propertyId, ReviewRequest request, String username) {
+    User user = findUser(username);
 
-        return reviewRepository
-                .findAllByPropertyIdOrderByCreatedAtDesc(propertyId, pageable)
-                .map(this::toResponse);
+    Property property =
+        propertyRepository
+            .findByIdAndActiveTrue(propertyId)
+            .orElseThrow(
+                () -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Объявление не найдено"));
+
+    if (property.getOwner().getId().equals(user.getId())) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST, "Нельзя оставить отзыв на собственное объявление");
     }
 
-    @Transactional
-    public ReviewResponse createReview(
-            Long propertyId,
-            ReviewRequest request,
-            String username
-    ) {
-        User user = findUser(username);
+    boolean hasCompletedBooking =
+        bookingRepository.existsCompletedBookingForReview(
+            propertyId, user.getId(), java.time.LocalDate.now());
 
-        Property property = propertyRepository
-                .findByIdAndActiveTrue(propertyId)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND,
-                        "Объявление не найдено"
-                ));
-
-        if (property.getOwner().getId().equals(user.getId())) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "Нельзя оставить отзыв на собственное объявление"
-            );
-        }
-
-        boolean hasCompletedBooking = bookingRepository
-                .existsCompletedBookingForReview(
-                        propertyId,
-                        user.getId(),
-                        java.time.LocalDate.now()
-                );
-
-        if (!hasCompletedBooking) {
-            throw new ResponseStatusException(
-                    HttpStatus.FORBIDDEN,
-                    "Оставить отзыв можно только после завершения аренды"
-            );
-        }
-
-        if (reviewRepository.existsByPropertyIdAndUserId(
-                propertyId,
-                user.getId()
-        )) {
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT,
-                    "Вы уже оставили отзыв на это объявление"
-            );
-        }
-
-        Review review = new Review();
-        review.setProperty(property);
-        review.setUser(user);
-        review.setText(request.text().trim());
-        review.setRating(request.rating());
-
-        return toResponse(reviewRepository.save(review));
+    if (!hasCompletedBooking) {
+      throw new ResponseStatusException(
+          HttpStatus.FORBIDDEN, "Оставить отзыв можно только после завершения аренды");
     }
 
-    @Transactional
-    public void deleteReview(Long reviewId, String username) {
-        User user = findUser(username);
-
-        Review review = reviewRepository
-                .findByIdAndUserId(reviewId, user.getId())
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND,
-                        "Отзыв не найден"
-                ));
-
-        reviewRepository.delete(review);
+    if (reviewRepository.existsByPropertyIdAndUserId(propertyId, user.getId())) {
+      throw new ResponseStatusException(
+          HttpStatus.CONFLICT, "Вы уже оставили отзыв на это объявление");
     }
 
-    private User findUser(String username) {
-        return userRepository
-                .findByUsernameIgnoreCaseOrEmailIgnoreCase(username, username)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND,
-                        "Пользователь не найден"
-                ));
-    }
+    Review review = new Review();
+    review.setProperty(property);
+    review.setUser(user);
+    review.setText(request.text().trim());
+    review.setRating(request.rating());
 
-    private void validatePagination(int page, int size) {
-        if (page < 0 || size < 1 || size > 100) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "Некорректные параметры пагинации"
-            );
-        }
-    }
+    return toResponse(reviewRepository.save(review));
+  }
 
-    private ReviewResponse toResponse(Review review) {
-        return new ReviewResponse(
-                review.getId(),
-                review.getProperty().getId(),
-                review.getUser().getId(),
-                review.getUser().getUsername(),
-                review.getText(),
-                review.getRating(),
-                review.getCreatedAt()
-        );
+  @Transactional
+  public void deleteReview(Long reviewId, String username) {
+    User user = findUser(username);
+
+    Review review =
+        reviewRepository
+            .findByIdAndUserId(reviewId, user.getId())
+            .orElseThrow(
+                () -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Отзыв не найден"));
+
+    reviewRepository.delete(review);
+  }
+
+  private User findUser(String username) {
+    return userRepository
+        .findByUsernameIgnoreCaseOrEmailIgnoreCase(username, username)
+        .orElseThrow(
+            () -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Пользователь не найден"));
+  }
+
+  private void validatePagination(int page, int size) {
+    if (page < 0 || size < 1 || size > 100) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Некорректные параметры пагинации");
     }
+  }
+
+  private ReviewResponse toResponse(Review review) {
+    return new ReviewResponse(
+        review.getId(),
+        review.getProperty().getId(),
+        review.getUser().getId(),
+        review.getUser().getUsername(),
+        review.getText(),
+        review.getRating(),
+        review.getCreatedAt());
+  }
 }

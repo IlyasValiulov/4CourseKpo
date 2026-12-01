@@ -6,5 +6,4 @@ import org.springframework.context.annotation.Configuration;
 
 @Configuration
 @EnableConfigurationProperties(ImageStorageProperties.class)
-public class StorageConfig {
-}
+public class StorageConfig {}

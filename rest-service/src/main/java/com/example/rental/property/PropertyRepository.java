@@ -1,6 +1,9 @@
 package com.example.rental.property;
 
 import jakarta.persistence.LockModeType;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -8,38 +11,36 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
-import java.math.BigDecimal;
-import java.time.LocalDate;
-import java.util.Optional;
-
 public interface PropertyRepository extends JpaRepository<Property, Long> {
 
-    Page<Property> findAllByActiveTrue(Pageable pageable);
+  Page<Property> findAllByActiveTrue(Pageable pageable);
 
-    Page<Property> findAllByOwnerIdAndActiveTrue(Long ownerId, Pageable pageable);
+  Page<Property> findAllByOwnerIdAndActiveTrue(Long ownerId, Pageable pageable);
 
-    Page<Property> findAllByOwnerIdAndActiveFalse(Long ownerId, Pageable pageable);
+  Page<Property> findAllByOwnerIdAndActiveFalse(Long ownerId, Pageable pageable);
 
-    Optional<Property> findByIdAndActiveTrue(Long id);
+  Optional<Property> findByIdAndActiveTrue(Long id);
 
-    Optional<Property> findByIdAndOwnerId(Long id, Long ownerId);
+  Optional<Property> findByIdAndOwnerId(Long id, Long ownerId);
 
-    Optional<Property> findByIdAndOwnerUsernameIgnoreCase(Long propertyId, String username);
+  Optional<Property> findByIdAndOwnerUsernameIgnoreCase(Long propertyId, String username);
 
-    boolean existsById(Long id);
+  boolean existsById(Long id);
 
-    boolean existsByIdAndActiveTrue(Long id);
+  boolean existsByIdAndActiveTrue(Long id);
 
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("""
+  @Lock(LockModeType.PESSIMISTIC_WRITE)
+  @Query(
+      """
             SELECT p
             FROM Property p
             WHERE p.id = :id
               AND p.active = true
             """)
-    Optional<Property> findActiveByIdForUpdate(@Param("id") Long id);
+  Optional<Property> findActiveByIdForUpdate(@Param("id") Long id);
 
-    @Query("""
+  @Query(
+      """
             SELECT p
             FROM Property p
             WHERE p.active = true
@@ -63,12 +64,11 @@ public interface PropertyRepository extends JpaRepository<Property, Long> {
                     )
               )
             """)
-    Page<Property> searchAvailable(
-            @Param("query") String query,
-            @Param("minPrice") BigDecimal minPrice,
-            @Param("maxPrice") BigDecimal maxPrice,
-            @Param("startDate") LocalDate startDate,
-            @Param("endDate") LocalDate endDate,
-            Pageable pageable
-    );
+  Page<Property> searchAvailable(
+      @Param("query") String query,
+      @Param("minPrice") BigDecimal minPrice,
+      @Param("maxPrice") BigDecimal maxPrice,
+      @Param("startDate") LocalDate startDate,
+      @Param("endDate") LocalDate endDate,
+      Pageable pageable);
 }
