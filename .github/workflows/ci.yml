@@ -21,7 +21,7 @@ jobs:
 
     defaults:
       run:
-        working-directory: rest-server
+        working-directory: rest-service
 
     steps:
       - name: Checkout repository
@@ -33,7 +33,7 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
-          cache-dependency-path: rest-server/pom.xml
+          cache-dependency-path: rest-service/pom.xml
 
       - name: Run backend verification
         run: mvn --batch-mode --no-transfer-progress clean verify
@@ -44,8 +44,8 @@ jobs:
         with:
           name: backend-test-reports
           path: |
-            rest-server/target/surefire-reports/
-            rest-server/target/site/jacoco/
+            rest-service/target/surefire-reports/
+            rest-service/target/site/jacoco/
           if-no-files-found: warn
           retention-days: 30
 
